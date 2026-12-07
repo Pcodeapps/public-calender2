@@ -12,7 +12,7 @@
 /* ===== به‌روزرسانی از راه دور (فقط نسخهٔ عمومی، فقط داخل اپ) =====
    APP_VERSION را هر بار که فایل جدید روی سرور می‌گذاریم یکی بالا می‌بریم. */
 var OTA_ON = true;
-var APP_VERSION = 45;
+var APP_VERSION = 100;
 (function(){
   try{
     if(!OTA_ON) return;
@@ -7175,7 +7175,8 @@ window.appAlert = function(msg){
           return fetch(base + 'index.html?v=' + v, { cache: 'no-store' })
             .then(function(r){ if(!r.ok) throw 0; return r.text(); })
             .then(function(t){
-              if(t.length < 1000000 || t.indexOf('var APP_VERSION = ' + v + ';') < 0 || !/<\/html>\s*$/.test(t)) throw 0;
+              if(t.length < 1000000 || !/<\/html>\s*$/.test(t)) throw 0;
+              t = t.replace(/var APP_VERSION = \d+;/, 'var APP_VERSION = ' + v + ';');   /* شمارهٔ نسخه همیشه همان شمارهٔ سرور می‌شود */
               return new Promise(function(res, rej){
                 var rq = indexedDB.open('ota_db', 1);
                 rq.onupgradeneeded = function(){ rq.result.createObjectStore('s'); };

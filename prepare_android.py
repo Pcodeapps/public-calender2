@@ -30,9 +30,6 @@ os.chdir(ROOT)
 RES = os.path.join('android', 'app', 'src', 'main', 'res')
 MANIFEST = os.path.join('android', 'app', 'src', 'main', 'AndroidManifest.xml')
 
-# نام نسخه‌ای که در مایکت/بازار دیده می‌شود (versionCode خودکار از شماره‌ی بیلد می‌آید)
-VERSION_NAME = '1.1.0'
-
 PDFJS_VERSION = '3.11.174'
 PDFJS_FILES = ['pdf.min.js', 'pdf.worker.min.js']
 PDFJS_SOURCES = [
@@ -208,6 +205,9 @@ def patch_manifest():
     for perm in ('android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION'):
         if perm not in text:
             add.append('    <uses-permission android:name="%s" />' % perm)
+    for perm in ('android.permission.USE_FULL_SCREEN_INTENT',):
+        if perm not in text:
+            add.append('    <uses-permission android:name="%s" />' % perm)
     for perm in ('android.permission.POST_NOTIFICATIONS', 'android.permission.FOREGROUND_SERVICE',
                  'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'android.permission.WAKE_LOCK',
                  'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.USE_EXACT_ALARM',
@@ -228,6 +228,13 @@ def patch_manifest():
                 '            </intent-filter>\n'
                 '        </receiver>\n')
         text = text.replace('</application>', comp + '    </application>')
+    if 'AdhanScreenActivity' not in text and '</application>' in text:
+        scr = ('        <activity android:name=".AdhanScreenActivity" android:exported="false" '
+               'android:launchMode="singleTask" android:taskAffinity="" android:excludeFromRecents="true" '
+               'android:showWhenLocked="true" android:turnScreenOn="true" '
+               'android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />\n')
+        text = text.replace('</application>', scr + '    </application>')
+        add.append('')
     need = [os.path.join('android','app','src','main','res',d,n) for d,n in
             (('xml','calendar_widget_info.xml'),('layout','widget_calendar.xml'),
              ('drawable','widget_bg.xml'),('values','widget_strings.xml'))]
@@ -274,11 +281,11 @@ def patch_version():
     with open(path, encoding='utf-8') as f:
         text = f.read()
     new = re.sub(r'versionCode\s+\d+', 'versionCode ' + run, text, count=1)
-    new = re.sub(r'versionName\s+"[^"]*"', 'versionName "%s"' % VERSION_NAME, new, count=1)
+    new = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.%s"' % run, new, count=1)
     if new != text:
         with open(path, 'w', encoding='utf-8') as f:
             f.write(new)
-    print('versionCode =', run, 'versionName =', VERSION_NAME)
+    print('versionCode =', run)
 
 
 def install_native():

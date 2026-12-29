@@ -12,9 +12,9 @@
 /* ===== به‌روزرسانی از راه دور (فقط نسخهٔ عمومی، فقط داخل اپ) =====
    APP_VERSION را هر بار که فایل جدید روی سرور می‌گذاریم یکی بالا می‌بریم. */
 var OTA_ON = true;
-var FILES_BASE = 'https://raw.githubusercontent.com/Pcode/calendar-files/main/app/';   /* محل فایل‌های سنگین (به‌روزرسانی، اعلان، مفاتیح) */
-/* ===== ذخیرهٔ داده‌ها (جلسات، هیئت‌ها، مناسبت‌ها، تاریخ قمری) روی گیت‌هاب: ریپوی Pcode/calendar-files، پوشهٔ data ===== */
-var GH_OWNER = 'Pcode', GH_REPO = 'calendar-files', GH_BRANCH = 'main', GH_DIR = 'data/';
+var FILES_BASE = 'https://raw.githubusercontent.com/Pcodeapps/calendar-files/main/app/';   /* محل فایل‌های سنگین (به‌روزرسانی، اعلان، مفاتیح) */
+/* ===== ذخیرهٔ داده‌ها (جلسات، هیئت‌ها، مناسبت‌ها، تاریخ قمری) روی گیت‌هاب: ریپوی Pcodeapps/calendar-files، پوشهٔ data ===== */
+var GH_OWNER = 'Pcodeapps', GH_REPO = 'calendar-files', GH_BRANCH = 'main', GH_DIR = 'data/';
 window.GHDATA = (function(){
   var RAW = 'https://raw.githubusercontent.com/' + GH_OWNER + '/' + GH_REPO + '/' + GH_BRANCH + '/' + GH_DIR;
   var API = 'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_DIR;
@@ -69,7 +69,7 @@ window.GHDATA = (function(){
   }
   return { read: read, write: write, describe: describe, hasToken: function(){ return !!tok(); } };
 })();
-var APP_VERSION = 125;
+var APP_VERSION = 126;
 (function(){
   try{
     if(!OTA_ON) return;

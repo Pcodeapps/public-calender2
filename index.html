@@ -12,7 +12,64 @@
 /* ===== به‌روزرسانی از راه دور (فقط نسخهٔ عمومی، فقط داخل اپ) =====
    APP_VERSION را هر بار که فایل جدید روی سرور می‌گذاریم یکی بالا می‌بریم. */
 var OTA_ON = true;
-var APP_VERSION = 120;
+var FILES_BASE = 'https://raw.githubusercontent.com/Pcode/calendar-files/main/app/';   /* محل فایل‌های سنگین (به‌روزرسانی، اعلان، مفاتیح) */
+/* ===== ذخیرهٔ داده‌ها (جلسات، هیئت‌ها، مناسبت‌ها، تاریخ قمری) روی گیت‌هاب: ریپوی Pcode/calendar-files، پوشهٔ data ===== */
+var GH_OWNER = 'Pcode', GH_REPO = 'calendar-files', GH_BRANCH = 'main', GH_DIR = 'data/';
+window.GHDATA = (function(){
+  var RAW = 'https://raw.githubusercontent.com/' + GH_OWNER + '/' + GH_REPO + '/' + GH_BRANCH + '/' + GH_DIR;
+  var API = 'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_DIR;
+  var recent = {};   /* آخرین متنِ نوشته‌شده؛ تا ۶ دقیقه به‌جای نسخهٔ قدیمیِ کش‌شدهٔ گیت‌هاب خوانده می‌شود */
+  function tok(){ try{ return localStorage.getItem('gh_token') || ''; }catch(e){ return ''; } }
+  function mkErr(status, msg){ var e = new Error(msg || ('http ' + status)); e.status = status; return e; }
+  function read(key){
+    var r = recent[key];
+    if(r && Date.now() - r.t < 6 * 60 * 1000) return Promise.resolve(r.text);
+    var t = tok(), p;
+    if(t) p = fetch(API + key + '.json?ref=' + GH_BRANCH, { headers: { 'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-cache' });
+    else  p = fetch(RAW + key + '.json', { cache: 'no-cache' });
+    return p.then(function(res){
+      if(res.status === 404) return null;
+      if(!res.ok) throw mkErr(res.status);
+      return res.text();
+    });
+  }
+  function b64(text){
+    var bytes = new TextEncoder().encode(text), bin = '', n = 0x8000;
+    for(var i = 0; i < bytes.length; i += n) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + n));
+    return btoa(bin);
+  }
+  function write(key, text, retry){
+    var t = tok();
+    if(!t) return Promise.reject(mkErr('notoken', 'ابتدا توکن گیت‌هاب را وارد کن'));
+    var H = { 'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    return fetch(API + key + '.json?ref=' + GH_BRANCH, { headers: H, cache: 'no-store' }).then(function(res){
+      if(res.status === 404) return null;
+      if(!res.ok) throw mkErr(res.status);
+      return res.json().then(function(j){ return j && j.sha; });
+    }).then(function(sha){
+      var body = { message: 'update ' + key, content: b64(text), branch: GH_BRANCH };
+      if(sha) body.sha = sha;
+      var H2 = {}; for(var k in H) H2[k] = H[k]; H2['Content-Type'] = 'application/json';
+      return fetch(API + key + '.json', { method: 'PUT', headers: H2, body: JSON.stringify(body) });
+    }).then(function(res){
+      if(res.status === 409 && !retry) return write(key, text, true);
+      if(!res.ok) throw mkErr(res.status);
+      recent[key] = { text: text, t: Date.now() };
+    });
+  }
+  function describe(err){
+    var st = err && err.status;
+    if(st === 'notoken') return 'ابتدا توکن گیت‌هاب را در ادمین وارد کن';
+    if(st === 401) return 'توکن گیت‌هاب نامعتبر یا منقضی شده است (۴۰۱)';
+    if(st === 403) return 'توکن گیت‌هاب دسترسی نوشتن ندارد یا محدودیت درخواست پر شده (۴۰۳)';
+    if(st === 404) return 'ریپوی calendar-files پیدا نشد یا توکن به آن دسترسی ندارد (۴۰۴)';
+    if(st === 422) return 'گیت‌هاب فایل را نپذیرفت (۴۲۲)';
+    if(st) return 'خطای گیت‌هاب (' + st + ')';
+    return 'اتصال اینترنت یا گیت‌هاب در دسترسی نیست';
+  }
+  return { read: read, write: write, describe: describe, hasToken: function(){ return !!tok(); } };
+})();
+var APP_VERSION = 125;
 (function(){
   try{
     if(!OTA_ON) return;
@@ -46,6 +103,7 @@ var APP_VERSION = 120;
 })();
 </script>
 <script src="supabase-config.js"></script>
+<script>window.SUPABASE_URL='https://bolftqdsooljeidsmwzl.supabase.co';window.SUPABASE_KEY='sb_publishable_pudyKovwPL7koVl2QCbNDA_Av_ADyJ1';</script>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
@@ -2738,15 +2796,57 @@ var APP_VERSION = 120;
   /* جدول آغاز ماه‌های قمری طبق تقویم رسمی ایران (رؤیت هلال) — [سال شمسی، ماه، روز] اول هر ماه */
   const HIJRI_OFFICIAL = {1448:[[1405,3,26],[1405,4,25],[1405,5,23],[1405,6,22],[1405,7,20],[1405,8,20],[1405,9,20],[1405,10,20],[1405,11,19],[1405,12,19],[1406,1,19]]};
   const _hOv = {}, _hStarts = [];
-  (function(){
+  let _hFixes = [];   /* اصلاح‌های آغاز ماه قمری از سرور: [{hy,hm,s:[gy,gm,gd]}] */
+  function hfixOne(o){
+    if(!o || typeof o !== 'object' || o.none) return null;
+    const hy=+o.hy, hm=+o.hm, s=o.s;
+    if(!(hy>=1400 && hy<=1500 && hm>=1 && hm<=12) || !Array.isArray(s) || s.length!==3) return null;
+    const g=[+s[0],+s[1],+s[2]];
+    if(!(g[0]>=2000 && g[0]<=2100 && g[1]>=1 && g[1]<=12 && g[2]>=1 && g[2]<=31)) return null;
+    return {hy:hy,hm:hm,s:g};
+  }
+  /* هر مقدار قدیمی (یک اصلاح) یا جدید (لیست) را به لیست معتبر و مرتب تبدیل می‌کند */
+  function hfixClean(o){
+    let arr = [];
+    if(o && typeof o === 'object'){
+      if(Array.isArray(o)) arr = o;
+      else if(Array.isArray(o.list)) arr = o.list;
+      else if(!o.none) arr = [o];
+    }
+    const byKey = {};
+    arr.forEach(function(x){ const c = hfixOne(x); if(c) byKey[c.hy*100+c.hm] = c; });
+    return Object.keys(byKey).map(Number).sort(function(a,b){return a-b;}).map(function(k){ return byKey[k]; }).slice(-48);
+  }
+  function buildHijriTables(){
+    for(const k in _hOv) delete _hOv[k];
+    _hStarts.length = 0;
     for(const hy in HIJRI_OFFICIAL){
       HIJRI_OFFICIAL[hy].forEach((j,i)=>{
         const jd = gregorianToJDN.apply(null, toGregorian(j[0],j[1],j[2])) + 1; /* هم‌مقیاس با islamicToJDN */
         _hOv[hy*100+i+1] = jd; _hStarts.push([jd, +hy, i+1]);
       });
     }
+    _hFixes.forEach(function(fx){
+      const key = fx.hy*100 + fx.hm;
+      const startJ = gregorianToJDN(fx.s[0],fx.s[1],fx.s[2]) + 1;
+      const baseJ = _hOv[key];
+      if(baseJ === undefined){
+        const last = _hStarts.length ? _hStarts.slice().sort((a,b)=>a[0]-b[0])[_hStarts.length-1] : null;
+        if(last && key > last[1]*100 + last[2]){
+          _hOv[key] = startJ; _hStarts.push([startJ, fx.hy, fx.hm]);
+        }
+      } else {
+        const delta = startJ - baseJ;
+        if(delta){
+          for(const k in _hOv){ if(+k >= key) _hOv[k] += delta; }
+          _hStarts.forEach(e=>{ if(e[1]*100+e[2] >= key) e[0] += delta; });
+        }
+      }
+    });
     _hStarts.sort((a,b)=>a[0]-b[0]);
-  })();
+  }
+  try{ _hFixes = hfixClean(JSON.parse(localStorage.getItem('hijri_fix_v1') || 'null')); }catch(e){ _hFixes = []; }
+  buildHijriTables();
   function islamicFromJDN(jdn){
     const ISLAMIC_EPOCH = 1948440;
     if(_hStarts.length){
@@ -3337,21 +3437,14 @@ var APP_VERSION = 120;
   function occSbBase(){ return String(window.SUPABASE_URL || '').replace(/\/+$/, '') + '/rest/v1/kv'; }
   function occReady(){ return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(String(window.SUPABASE_URL || '')) && String(window.SUPABASE_KEY || '').length > 20; }
   function occFetch(){
-    if(!occReady()) return Promise.reject(new Error('config'));
-    return fetch(occSbBase() + '?select=value&key=eq.' + OCC_KEY, { headers: occSbHeaders(), cache: 'no-store' })
-      .then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); })
-      .then(function(rows){
-        if(!rows || !rows.length) return [];
-        let v = rows[0].value;
-        if(typeof v === 'string'){ try{ v = JSON.parse(v); }catch(e){ v = {}; } }
-        return occClean(v && v.items);
-      });
+    return GHDATA.read(OCC_KEY).then(function(text){
+      if(text === null) return [];
+      let v; try{ v = JSON.parse(text); }catch(e){ v = {}; }
+      return occClean(v && v.items);
+    });
   }
   function occPut(items){
-    const h = occSbHeaders(); h['Prefer'] = 'resolution=merge-duplicates,return=minimal';
-    return fetch(occSbBase() + '?on_conflict=key', { method: 'POST', headers: h,
-      body: JSON.stringify([{ key: OCC_KEY, value: JSON.stringify({ v: 1, items: items }), updated_at: new Date().toISOString() }]) })
-      .then(function(r){ if(!r.ok) throw new Error('http ' + r.status); });
+    return GHDATA.write(OCC_KEY, JSON.stringify({ v: 1, items: items }));
   }
   function occApply(items){
     const before = JSON.stringify(customOcc), after = JSON.stringify(items);
@@ -3368,6 +3461,33 @@ var APP_VERSION = 120;
   setTimeout(occRefresh, 1500);
   setInterval(occRefresh, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) occRefresh(); });
+
+  /* ================= اصلاح تاریخ قمری از سرور (kv: hijri_fix) ================= */
+  const HFIX_KEY = 'hijri_fix';
+  function hfixFetch(){
+    return GHDATA.read(HFIX_KEY).then(function(text){
+      if(text === null) return [];
+      let v; try{ v = JSON.parse(text); }catch(e){ v = null; }
+      return hfixClean(v);
+    });
+  }
+  function hfixApply(list){
+    const before = JSON.stringify(_hFixes), after = JSON.stringify(list);
+    _hFixes = list;
+    try{ if(list.length) localStorage.setItem('hijri_fix_v1', after); else localStorage.removeItem('hijri_fix_v1'); }catch(e){}
+    if(before !== after){
+      buildHijriTables();
+      try{ const n2 = new Date(); todayInfo = describeFromGregorian(n2.getFullYear(), n2.getMonth()+1, n2.getDate(), n2); }catch(e){}
+      try{ renderTodayCard(); }catch(e){}
+      try{ renderSelectedCard(); renderCalendar(); }catch(e){}
+      try{ occRenderList(); }catch(e){}
+      try{ if(typeof window.__pushWidget === 'function') window.__pushWidget(); }catch(e){}
+    }
+  }
+  function hfixRefresh(){ hfixFetch().then(hfixApply).catch(function(){}); }
+  setTimeout(hfixRefresh, 1800);
+  setInterval(hfixRefresh, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) hfixRefresh(); });
 
   /* ---- رابط ادمین ---- */
   var occSys = 'jalali';
@@ -3457,7 +3577,7 @@ var APP_VERSION = 120;
 
   /* ================= state ================= */
   const now = new Date();
-  const todayInfo = describeFromGregorian(now.getFullYear(), now.getMonth()+1, now.getDate(), now);
+  let todayInfo = describeFromGregorian(now.getFullYear(), now.getMonth()+1, now.getDate(), now);
 
   let viewJy = todayInfo.jy;
   let viewJm = todayInfo.jm;
@@ -7797,9 +7917,7 @@ window.appAlert = function(msg){
 (function(){
   try{
     var ANN_IMG = {app:'data:image/webp;base64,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', bazaar:'data:image/webp;base64,UklGRlICAABXRUJQVlA4IEYCAABQDQCdASpAAEAAPkUcikQioaEb/f0AKAREtABnFdnPRxXfmJ/RdIDbm7iXeGPQA8tD2Wv3G/W72lDAdzOPIkmAMDmBK7QwVgKxLw5a2ceRj+mZCyxGSRBfzK12fUdlYlStJKKYcyFxbGLD2RnnFWMweTQAAP7+tCEVtw0A/b8Gb+QNCqPV3Vku8kY7Y4T1/+VbHAgvkhEBemY0wPqcXPi+ACn04nNjmRlQX9luyB+z9eTAf1vR0+1+IBLkDlVCC01acWIsugNO9rG37PWi1AK8xqom24n6h6/ngP8ncHhHfafnxHPMa/0qzbhcxaL+M15IssZ3rBaGlYat6hrAwesE/TkhUoNtIw/Qf8S/nh6X6tr3v+OFGk8niDX+IYzNKRVcUZcEftfW0Bs5gUuZmQUWFrlGKSAxWNnkOrRQ157ocBGU3X/Jt75F/hUmBH6m75Bg4JVh0PN6B71ZPeMMN+QqejNcqMqtAmPsuZ6DTnZV/kO0LHEP5aqzxUPHDnHfAZyydUXysge/XDZTrNjkK4y/21QlBH8pkCE8b2SK6rOyelVvnicJYY97P8OrMCegWtsUKPnE4yqTTdv7ygkaUtMRb20/uj6R0mqbM/I33t5NuvzG0dUA8b6UpXs868UYG08gGgc+hXFlwZr7UlQ6XN54laTkb6iix2Y57Ab80sf5FU9eSR7Xxx3R7EL9E/XaugTwJvYv+qn9p2iVvZCXq7nxn+sQYpTBtEsnzRARf+ooqi0e4jG0A5fPuQoujnAWXc2F26voAAA=', myket:'data:image/webp;base64,UklGRq4FAABXRUJQVlA4IKIFAACwHACdASpAAEAAPlEgjUUjoaEWCq2YOAUEtgBYj4l9r9r/JL+Ae5FUX6b91fye3xNgH2ze8N4f+pf5D7e/r/6APtV9wD+Af0b9RusB5gP19/3X+Q90/+v/s77pfxm9wDpAPQK/Xj00/Y5/ar9ava0//96M/aP4jzVKRT7VRL7Tu7oZS/0HgXfwHo3pLMW3nrZxfp32DP1l/5Xq5ezH0cB3tfI+8to2ZurLcumsos8fDiIwXGdJL3MCVr6JSbZgnYwWTewO54haT7LuAiP5af6lMIz6FRRv52nTH9Zsl+X9aQ6oIMLe/PoMDykG3vrAAP7/T5hIZh7wxUDHkQ60X4EdtIzMFFf8C46dY5q2L0VgM1DYOR7sPkcdPy8Cmbax16vx7nXvIXfAUzDDzHWI3//xqA/H5JVmfDt3jWdC7R9jvWmj6msSNowxLNKZwXpjcqLw+oQ/Bv1MFsTB3LKbrh/AHJ0H+M34LDsxNGu5LSZcz+gv2c2GZfgj/PUeOL4L0/8IrMoUvdCa8x4lBd7LHpYcKFPanCtjgH/sM5fWbOCYI46Sels31lRwscUtXImO/RozAG0wznJJT/Cqoy+pKTwT5xeLaYiLwVz3ihppqz14fGqZ6OFhleY9gOJNxx5lqyE7hxAug3XfTNvbDL/YQ55xG/6sXXrlVV5dGUqWibh7W9yslKcymhmrZBwsT1NUpaQAzks3DueOzCT/+OC1blAMelbGGQsOhJstpMiMKDb/thRyPHG+/9FnHCVY6vUhEbJS+RtaIIBgCzVDqGKBZsQMSPR4QbsqSN2p0uNWFQCP54Entdrq4uvxCEKJlFn3zPbDpRFPc3Lv5H72adv+P6YHLgibpeMeWzzTQbGhIf0TzJQZDKy/GZkC3OLa7sgI7F7+S+uLY31AOEmsaaOR2eTuGzYM8uNEAE2px0PG28gBMEXkC9H/rOGyUSD2bdnLoXuh25dc9RHeFJB88tjUj/wAhXdKKCJf+BMgxfIDYqzGwfSYQI5KOXIpURYNiIWMvsLpY6LTVyhQY6SPDO+dGOsqxX8vv56ISGvwrDb4zTl4mULyXovXOLn2RtGVTfkI/EVBFg258bgKq3X6315WZx7tALewbZmAbn2eVZy1IDptUFCHaXOhwZRSBTCnckj9+z15VHqo/xWidLXw6fh/0xl8tgPQWDsxGvG/DfPI1dRyoZIDf1P4RH8WNwEyeQS4dtycZ2qGJm7qdtSGCIOMM0f26mFB4i6zkn2WEKqu7L//1nwHXimdwKpLKtlXeTXO+WeGlhCCSCYJfjenczqVoBiqeQqAVjEf8RqD/mZg4JByNv8vHoomuhpBfKDhVuYS71pJ05x11ux95+Ax+3/d9C6vsRa/63fSX9NunjoYn6pTlxkmc1R3nl5bGOwu0dJiZAVTdf/dXQpGP53o9UPEt4us8qeStuNzJARIUfQ4VdR0ngr5JhLxCf4XX3E4pY5V06LbVuWWjyQNsy1xwB0nwl9lzA9yfe3yiRvsOmsuB9UtM5uBOwVMxLe1pKd6OU9MjS5nJMvWejhqjHcZqfeeE7jiE5QD1kU3irF879/KspS9mSVXVdAL7TZQxZQyz8dHE5wjhmdhHgdrwMRBo7cLwKmJFzSVKIh3totdTthIHnEfP/GRKGBC2onnp+fBAIxi2yaDEeS6DQW1wFwOMZMNieqrlP7jVN0lmWbihiSnfZhdVnlhTfO0N62dloq4VyMzjwbCHLYVnnd12GBBFGet28NibEvxC1KByurO5AlVTL06PAjVnBNK8vOOctjwNZQfNfwuzV1+5QWbx0MWXN2UIxTOZOaR0vMEEaBplJeQeqA4sRixX7osEK7VyCX4sAaj92j7IGUF+f2Cfgwn8rXshYUylnfuZoblngnAyUWDx0pPlRlsfG7XaHLhav1souTm4LAAAA=='};
-    var base = String(window.SUPABASE_URL || '');
-    if(base.indexOf('http') !== 0) return;
-    var URL_ = base.replace(/\/+$/, '') + '/storage/v1/object/public/app/announce.json';
+    var URL_ = FILES_BASE + 'announce.json';
     var last = 0;
     function seen(id){ try{ return localStorage.getItem('ann_closed') === String(id); }catch(e){ return false; } }
     function mark(id){ try{ localStorage.setItem('ann_closed', String(id)); }catch(e){} }
@@ -7819,11 +7937,13 @@ window.appAlert = function(msg){
       else if(a.icon){ var ic = document.createElement('div'); ic.textContent = a.icon; ic.style.cssText = 'font-size:44px;line-height:1.2;margin-bottom:6px;'; c.appendChild(ic); }
       if(a.title){ var t = document.createElement('div'); t.textContent = a.title; t.style.cssText = 'font-size:20px;font-weight:800;color:var(--gold);line-height:1.8;margin-top:' + (a.logo ? '12' : '0') + 'px;margin-bottom:4px;'; c.appendChild(t); }
       var dv = document.createElement('div'); dv.textContent = '\u2756  \u2756  \u2756'; dv.style.cssText = 'color:var(--gold);opacity:.8;font-size:13px;letter-spacing:4px;margin:2px 0 12px;'; c.appendChild(dv);
-      if(a.items && a.items.length){
+      if((a.items && a.items.length) || (a.buttons && a.buttons.length)){
+        if(a.items && a.items.length){
         if(a.listTitle){ var lt = document.createElement('div'); lt.textContent = a.listTitle; lt.style.cssText = 'font-size:15.5px;font-weight:700;color:var(--text);text-align:right;margin-bottom:6px;'; c.appendChild(lt); }
         var lb = document.createElement('div'); lb.style.cssText = 'text-align:right;font-size:15.5px;line-height:2.2;color:var(--text);background:var(--card-2);border:1px solid var(--line);border-radius:14px;padding:8px 16px;';
         a.items.forEach(function(s){ var li = document.createElement('div'); li.textContent = '\u2022 ' + s; lb.appendChild(li); });
         c.appendChild(lb);
+        }
         if(a.note){
           var nt = document.createElement('div'); nt.style.cssText = 'font-size:14.5px;line-height:2;color:var(--text);margin:14px 0 10px;';
           String(a.note).split(/(بازار|مایکت)/).forEach(function(part){
@@ -7877,7 +7997,7 @@ window.appAlert = function(msg){
     if(!OTA_ON) return;
     var cap = window.Capacitor;
     if(!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())) return;
-    var base = String(window.SUPABASE_URL || '') + '/storage/v1/object/public/app/';
+    var base = FILES_BASE;
     if(base.indexOf('http') !== 0) return;
     setTimeout(function(){ try{ if(APP_VERSION > 0) localStorage.setItem('ota_good', String(APP_VERSION)); }catch(e){} }, 3000);
     function banner(){

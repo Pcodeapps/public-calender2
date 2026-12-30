@@ -36,6 +36,7 @@ public class AdhanReceiver extends BroadcastReceiver {
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
             AdhanScheduler.scheduleAll(context);
+            AlertScheduler.scheduleAll(context);
             DateNotifier.refresh(context);
             CalendarWidget.updateAll(context);
         } else if (AnnounceNotifier.ACTION_POLL.equals(action)) {

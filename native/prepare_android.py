@@ -284,7 +284,7 @@ def patch_version():
     with open(path, encoding='utf-8') as f:
         text = f.read()
     new = re.sub(r'versionCode\s+\d+', 'versionCode ' + run, text, count=1)
-    new = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.%s"' % run, new, count=1)
+    new = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.1.0"', new, count=1)
     if new != text:
         with open(path, 'w', encoding='utf-8') as f:
             f.write(new)
